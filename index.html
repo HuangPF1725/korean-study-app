@@ -81,6 +81,10 @@ details>div{padding:0 14px 12px}
 .star.on{color:#e0a800}
 input[type=range]{accent-color:var(--accent)}
 .right-float{float:right}
+.bk{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:var(--accent2)}
+.bk b{color:var(--accent);font-size:14px}
+.bk audio{flex:1 1 240px;min-width:0;height:40px}
+.bk .note{flex-basis:100%}
 </style>
 </head>
 <body>
@@ -121,7 +125,7 @@ const sylOf=j=>MED.includes(j)?compose('ㅇ',j):compose(j,'ㅏ');
 let koVoice=null;
 function loadVoices(){const vs=speechSynthesis.getVoices();const ko=vs.filter(v=>/^ko/i.test(v.lang));koVoice=ko.find(v=>/natural|online|google/i.test(v.name))||ko[0]||null;const w=$('#voicewarn');if(w)w.style.display=koVoice?'none':'block'}
 if('speechSynthesis'in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
-function speak(t,onend){if(!('speechSynthesis'in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.replace(/\[|\]/g,''));u.lang='ko-KR';if(koVoice)u.voice=koVoice;u.rate=S.rate;if(onend){u.onend=onend;u.onerror=onend}speechSynthesis.speak(u)}
+function speak(t,onend){if(!('speechSynthesis'in window))return;if(onend&&bookOn()){unmark();return}stopBook();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.replace(/\[|\]/g,''));u.lang='ko-KR';if(koVoice)u.voice=koVoice;u.rate=S.rate;if(onend){u.onend=onend;u.onerror=onend}speechSynthesis.speak(u)}
 const sayBtn=t=>`<button class="say" title="播放" onclick="event.stopPropagation();speak(this.dataset.t)" data-t="${esc(t)}">🔊</button>`;
 
 /* ---------- stroke data (100×100) ---------- */
@@ -166,6 +170,15 @@ function setupPad(j){const cv=$('#pad');const dpr=window.devicePixelRatio||1;con
  cv.onpointerup=cv.onpointercancel=()=>down=false;
  $('#padclr').onclick=bg}
 
+/* ---------- 書本音檔 ---------- */
+const bookEls=()=>[...document.querySelectorAll('.bk audio')];
+const bookOn=()=>bookEls().some(a=>!a.paused&&!a.ended);
+const stopBook=()=>bookEls().forEach(a=>a.pause());
+const unmark=()=>{document.querySelectorAll('.line.playing').forEach(x=>x.classList.remove('playing'));document.querySelectorAll('#vl .row').forEach(r=>r.style.background='')};
+function bookPlay(el){bookEls().forEach(a=>a!==el&&a.pause());window.speechSynthesis&&speechSynthesis.cancel();unmark()}
+function bookFail(el,n){el.outerHTML=`<a class="btn" target="_blank" rel="noopener noreferrer" href="https://drive.google.com/file/d/${KR.audio[n-1]}/view">▶ 到出版社雲端聽 ${String(n).padStart(3,'0')}.mp3</a>`}
+const bookBar=(n,note='')=>{const f=String(n).padStart(3,'0');return `<div class="bk"><b>🎧 書本音檔 ${f}</b><audio controls preload="metadata" src="audio/${f}.mp3" onplay="bookPlay(this)" onerror="bookFail(this,${n})"></audio>${note?`<span class="note">${note}</span>`:''}</div>`};
+
 /* ---------- modal ---------- */
 function openModal(html,after){$('#modal').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card"><button class="close" onclick="closeModal()">×</button>${html}</div></div>`;after&&after()}
 function closeModal(){$('#modal').innerHTML='';window.speechSynthesis&&speechSynthesis.cancel();route()}
@@ -175,6 +188,7 @@ function showJamo(type,idx){
  const words=parse(J.w);
  openModal(`<h1 class="ko" style="font-size:30px">${J.c} <span class="tag">${J.g}</span> ${J.n?`<span class="ko note">${J.n}</span>`:''}</h1>
  <p class="sub">羅馬拼音 <b>${J.r}</b> ・ 注音近似 <b>${J.z}</b></p>
+ ${bookBar((type==='v'?1:22)+idx,`照書本 p.${(type==='v'?18:60)+idx*2} 朗讀，例字可能和下方不同。`)}
  <div class="two"><div><h3>筆順動畫</h3>${strokeSVG(J.c)}<p class="center"><button class="btn" onclick="animStroke()">▶ 重播筆順</button></p></div>
  <div><h3>跟著寫寫看</h3><canvas class="pad" id="pad"></canvas><p class="center"><button class="btn" id="padclr">清除重寫</button></p></div></div>
  <h3>發音方法</h3><p>${J.tip}</p>
@@ -218,7 +232,7 @@ function ch1(sub){
  if(sub==='v'||sub==='c'){const L=sub==='v'?KR.vowels:KR.consonants;const groups=[...new Set(L.map(x=>x.g))];
   h+=`<p class="sub">書 p.${sub==='v'?18:60} ・ 點字母看筆順動畫、書寫練習與例字。已看過的會打 ✓。</p>`+groups.map(g=>`<h2>${g}</h2><div class="grid" style="--min:96px">${L.map((x,i)=>x.g!==g?'':`<div class="card jamo ${S.seen[x.c]?'seen':''}" onclick="showJamo('${sub}',${i})"><div class="big ko">${x.c}</div><div class="rom">${x.r} ・ ${x.z}</div></div>`).join('')}</div>`).join('');
   if(sub==='c')h+=`<h2>平音・激音・硬音 比一比</h2><div class="card"><p class="note">同一組發音部位，差在送氣強弱與喉嚨緊張度。連續點擊聽差異：</p><div class="tblwrap"><table><tr><th>平音（輕）</th><th>激音（送氣）</th><th>硬音（緊、不送氣）</th></tr>${[['가','카','까'],['다','타','따'],['바','파','빠'],['자','차','짜'],['사','','싸']].map(r=>`<tr>${r.map(x=>`<td class="ko" style="font-size:22px">${x?x+' '+sayBtn(x):'—'}</td>`).join('')}</tr>`).join('')}</table></div></div>`}
- if(sub==='f'){h+=`<p class="sub">書 p.98 ・ 終聲（받침）雖然有很多種寫法，實際只有 7 種讀音。</p><div class="grid" style="--min:280px">${KR.finals.map(f=>`<div class="card"><h3><span class="ko" style="font-size:24px">${f.s}</span> 讀 [${f.r}]</h3><p class="note">寫法：<span class="ko">${f.m}</span>　${f.tip}</p>${parse(f.w).map(([k,z])=>`<div class="ex">${sayBtn(k)}<span class="ko" style="font-size:18px">${k}</span><span class="note">${z}</span></div>`).join('')}</div>`).join('')}</div>
+ if(sub==='f'){h+=`<p class="sub">書 p.98 ・ 終聲（받침）雖然有很多種寫法，實際只有 7 種讀音。</p><div class="grid" style="--min:280px">${KR.finals.map((f,i)=>`<div class="card"><h3><span class="ko" style="font-size:24px">${f.s}</span> 讀 [${f.r}]</h3><p class="note">寫法：<span class="ko">${f.m}</span>　${f.tip}</p>${bookBar(41+i,`書 p.${98+i*2}`)}${parse(f.w).map(([k,z])=>`<div class="ex">${sayBtn(k)}<span class="ko" style="font-size:18px">${k}</span><span class="note">${z}</span></div>`).join('')}</div>`).join('')}</div>
  <h2>雙收尾音（겹받침）</h2><div class="card"><p class="note">兩個子音當收尾時，後面沒接母音的情況下只唸其中一個：</p><div class="tblwrap"><table>${KR.doubleFinals.split('|').map(x=>{const[a,b]=x.split(' ');return `<tr><td class="ko">${a}</td><td class="ko">${b} ${sayBtn(b.split('（')[0])}</td></tr>`}).join('')}</table></div></div>`}
  if(sub==='ch'){h+=`<p class="sub">書 p.112 ・ 字寫的和唸的不一樣時，就是發生了「變音」。[ ] 內是實際讀音。</p>`+KR.soundChanges.map(r=>`<div class="card" style="margin-bottom:10px"><h3>${r.t}</h3><p>${r.d}</p><div class="grid" style="--min:200px">${parse(r.ex).map(([w,p,z])=>`<div class="ex">${sayBtn(w)}<span><span class="ko" style="font-size:18px">${w}</span> → <b class="ko">${p}</b><br><span class="note">${z}</span></span></div>`).join('')}</div></div>`).join('')}
  if(sub==='b'){h+=`<p class="sub">選初聲＋中聲（＋終聲），組出一個韓文字並聽它的讀音。</p><div class="card"><h3>初聲</h3><div class="sel" id="bi">${INI.split('').map(c=>`<button class="ko">${c}</button>`).join('')}</div><h3 style="margin-top:10px">中聲</h3><div class="sel" id="bv">${MED.split('').map(c=>`<button class="ko">${c}</button>`).join('')}</div><h3 style="margin-top:10px">終聲</h3><div class="sel" id="bf">${FIN.map((c,i)=>`<button class="ko" data-i="${i}">${c||'無'}</button>`).join('')}</div>
@@ -260,12 +274,12 @@ function ch2(sub){
 function ch3(n,mode){
  if(n===undefined||n===''){app.innerHTML=`<h1>第三章 最常用的場景詞彙</h1><p class="sub">25 個生活主題。點進去可以看清單、翻閃卡、做測驗。★＝已記住。</p><div class="grid" style="--min:170px">${KR.vocab.map((t,i)=>{const w=parse(t.w),k=Object.keys(S.known[i]||{}).length;return `<a class="card" href="#ch3/${i}" style="text-decoration:none;color:inherit"><div style="font-size:26px">${t.i}</div><h3>${i+1}. ${t.t}</h3><p class="note">p.${t.p} ・ ${k}/${w.length} 已記住</p><div class="prog"><i style="width:${k/w.length*100}%"></i></div></a>`}).join('')}</div>`;return}
  n=+n;mode=mode||'list';const t=KR.vocab[n],W=parse(t.w),K=S.known[n]=S.known[n]||{};
- let h=`<p><a href="#ch3">← 全部主題</a></p><h1>${t.i} ${n+1}. ${t.t}</h1><p class="sub">書 p.${t.p} ・ ${W.length} 個單字 ・ 已記住 ${Object.keys(K).length}</p><div class="tabs">${[['list','單字清單'],['card','閃卡'],['quiz','測驗']].map(([k,v])=>`<button class="${k===mode?'on':''}" onclick="go('#ch3/${n}/${k}')">${v}</button>`).join('')}</div>`;
+ let h=`<p><a href="#ch3">← 全部主題</a></p><h1>${t.i} ${n+1}. ${t.t}</h1><p class="sub">書 p.${t.p} ・ ${W.length} 個單字 ・ 已記住 ${Object.keys(K).length}</p>${mode==='list'?bookBar(48+n,`照書本 p.${t.p} 朗讀，單字和順序可能和下方清單不同，建議對照書本聽。`):''}<div class="tabs">${[['list','單字清單'],['card','閃卡'],['quiz','測驗']].map(([k,v])=>`<button class="${k===mode?'on':''}" onclick="go('#ch3/${n}/${k}')">${v}</button>`).join('')}</div>`;
  if(mode==='list')h+=`<div class="tabs"><button onclick="playAll()">▶ 全部播放</button><button onclick="document.getElementById('vl').classList.toggle('hidezh')">遮住中文</button><button onclick="document.getElementById('vl').classList.toggle('hideko')">遮住韓文</button></div><div class="card" id="vl">${W.map(([k,z],i)=>`<div class="row" id="w${i}">${sayBtn(k)}<span class="k ko kk grow">${k}</span><span class="z zh">${z}</span><button class="star ${K[k]?'on':''}" onclick="toggleKnown(${n},'${k}',this)" title="已記住">★</button></div>`).join('')}</div>`;
  if(mode==='card')h+=`<div id="fc"></div>`;
  if(mode==='quiz')h+=`<div id="quiz"></div>`;
  app.innerHTML=h;
- window.playAll=()=>{let i=0;const nx=()=>{document.querySelectorAll('#vl .row').forEach(r=>r.style.background='');if(i>=W.length)return;const r=$('#w'+i);if(!r)return;r.style.background='var(--accent2)';speak(W[i][0],()=>{i++;setTimeout(nx,350)})};nx()};
+ window.playAll=()=>{stopBook();let i=0;const nx=()=>{document.querySelectorAll('#vl .row').forEach(r=>r.style.background='');if(i>=W.length)return;const r=$('#w'+i);if(!r)return;r.style.background='var(--accent2)';speak(W[i][0],()=>{i++;setTimeout(nx,350)})};nx()};
  if(mode==='card'){let deck=shuffle(W.filter(([k])=>!K[k]));if(!deck.length)deck=shuffle(W);let i=0,flip=false;
   const draw=()=>{if(i>=deck.length){$('#fc').innerHTML=`<div class="card center"><h2>這一輪完成！</h2><p>已記住 ${Object.keys(K).length}/${W.length}</p><button class="btn pri" onclick="route()">再來一輪</button></div>`;return}const[k,z]=deck[i];
    $('#fc').innerHTML=`<div class="prog"><i style="width:${i/deck.length*100}%"></i></div><p class="note">${i+1}/${deck.length} ・ 點卡片翻面</p><div class="card flash" id="fl"><div class="k ko">${k}</div>${flip?`<div style="font-size:22px;margin-top:8px">${z}</div>`:'<div class="note">（想一想中文意思）</div>'}</div><p class="center"><button class="btn" onclick="speak('${k}')">🔊</button> <button class="btn" id="no">還不熟</button> <button class="btn pri" id="yes">記住了 ✓</button></p>`;
@@ -282,11 +296,12 @@ function ch4(n){
  if(n===undefined||n===''){app.innerHTML=`<h1>第四章 最常用的日常會話</h1><p class="sub">16 個生活場景：Step 1 場景短句、Step 2 情境對話。</p><div class="grid" style="--min:170px">${KR.conv.map((c,i)=>`<a class="card" href="#ch4/${i}" style="text-decoration:none;color:inherit"><div style="font-size:26px">${c.i}</div><h3>${S.scenes[i]?'✓ ':''}${i+1}. ${c.t}</h3><p class="note">p.${c.p}</p></a>`).join('')}</div>`;return}
  n=+n;const c=KR.conv[n];const sh=c.s.trim().split('\n').map(l=>l.split('|'));const dl=c.d.map(d=>d.trim().split('\n').map(l=>l.split('|')));
  app.innerHTML=`<p><a href="#ch4">← 全部場景</a>　${n>0?`<a href="#ch4/${n-1}">‹ 上一課</a>`:''}　${n<15?`<a href="#ch4/${n+1}">下一課 ›</a>`:''}</p><h1>${c.i} Unit ${String(n+1).padStart(2,'0')} ${c.t}</h1><p class="sub">書 p.${c.p}</p>
+ ${bookBar(73+n,`照書本 p.${c.p} 朗讀，句子可能和下方不同，建議對照書本聽。`)}
  <div class="tabs"><button onclick="$('#cv').classList.toggle('hidezh')">遮住中文</button><button onclick="$('#cv').classList.toggle('hideko')">遮住韓文（中翻韓練習）</button></div>
  <div id="cv"><h2><span class="tag">Step 1</span> 最常用的場景短句</h2><div class="card">${sh.map(([q,qz,a,az],i)=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="ex">${sayBtn(q)}<span><span class="ko q kk">${i+1}. ${q}</span> <span class="zh note">${qz}</span></span></div><div class="ex" style="padding-left:20px">${sayBtn(a)}<span><span class="tag">答</span> <span class="ko kk">${a}</span> <span class="zh note">${az}</span></span></div></div>`).join('')}</div>
  ${dl.map((d,di)=>`<h2><span class="tag">Step 2</span> 情境對話 ${di+1} <button class="btn" onclick="playDia(${di})">▶ 整段播放</button></h2><div class="card">${d.map(([s,k,z],li)=>`<div class="line" id="d${di}-${li}"><span class="spk ${s}">${s}</span><div class="grow"><div class="ko kk" style="font-size:17px">${k}</div><div class="zh note">${z}</div></div>${sayBtn(k)}</div>`).join('')}</div>`).join('')}</div>
  <p class="center" style="margin-top:16px"><button class="btn ${S.scenes[n]?'':'pri'}" id="done">${S.scenes[n]?'✓ 已完成（點擊取消）':'標記這課已完成'}</button></p>`;
- window.playDia=di=>{let i=0;const d=dl[di];const nx=()=>{document.querySelectorAll('.line').forEach(x=>x.classList.remove('playing'));if(i>=d.length)return;$(`#d${di}-${i}`).classList.add('playing');speak(d[i][1],()=>{i++;setTimeout(nx,500)})};nx()};
+ window.playDia=di=>{stopBook();let i=0;const d=dl[di];const nx=()=>{document.querySelectorAll('.line').forEach(x=>x.classList.remove('playing'));if(i>=d.length)return;$(`#d${di}-${i}`).classList.add('playing');speak(d[i][1],()=>{i++;setTimeout(nx,500)})};nx()};
  $('#done').onclick=()=>{if(S.scenes[n])delete S.scenes[n];else S.scenes[n]=1;save();ch4(n)}
 }
 
